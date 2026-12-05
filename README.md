@@ -46,12 +46,12 @@ change concerning you is the new [threading model](#threading-model):
 
 In practice, it means two things:
 
-1. Now that the client is buffering metrics before sending them, you have to call `Datadog::Statsd#flush(sync: true)` if you want synchronous behavior. In most cases, this is not needed, as the sender thread will automatically flush the buffered metrics if the buffer gets full or when you are closing the instance.
+1. Now that the client is buffering metrics before sending them, you have to call `Datadog::Statsd#flush(sync: true)` if you want synchronous behavior. In most cases, this is not needed, as the sender thread will automatically flush the buffered metrics if the buffer gets full or when you are closing the instance. With the default settings there is no timer (`buffer_flush_interval` is `nil`), so a metric in a partly filled buffer waits until one of those things happens. If your application sends few metrics, or you need them to arrive promptly, set `buffer_flush_interval` (see [Threading model](#threading-model)).
 
 2. You have to make sure you are either:
 
-  * Using a singleton instance of the DogStatsD client instead of creating a new instance whenever you need one; this will let the buffering mechanism flush metrics regularly
-  * Or properly disposing of the DogStatsD client instance when it is not needed anymore using the method `Datadog::Statsd#close`
+  * Using a singleton instance of the DogStatsD client instead of creating a new instance whenever you need one; this lets the buffer fill and flush; to also flush a partly filled buffer on a timer, set `buffer_flush_interval`
+  * Or properly disposing of the DogStatsD client instance when it is not needed anymore using the method `Datadog::Statsd#close`, which flushes by default. A process that exits without calling `close` or `flush` loses the metrics still in the buffer, so a long-lived client needs an `at_exit { statsd.close }` hook or similar.
 
 If you have issues with the sender thread or the buffering mode, you can instantiate a client that behaves exactly as in v4.x (i.e. no sender thread and flush on every metric submission):
 
