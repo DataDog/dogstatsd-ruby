@@ -29,10 +29,10 @@ module Datadog
       def connect
         close if @socket
 
-        family = Addrinfo.udp(host, port).afamily
+        address = Addrinfo.udp(host, port)
 
-        @socket = UDPSocket.new(family)
-        @socket.connect(host, port)
+        @socket = UDPSocket.new(address.afamily)
+        @socket.connect(address.ip_address, address.ip_port)
       end
 
       # send_message is writing the message in the socket, it may create the socket if nil
