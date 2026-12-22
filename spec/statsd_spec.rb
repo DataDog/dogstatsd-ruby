@@ -9,12 +9,14 @@ describe Datadog::Statsd do
       sample_rate: sample_rate,
       tags: tags,
       logger: logger,
+      delay_serialization: delay_serialization,
       telemetry_flush_interval: -1,
       origin_detection: origin_detection,
       container_id: container_id,
     )
   end
 
+  let(:delay_serialization) { false }
   let(:container_id) { nil }
   let(:namespace) { 'sample_ns' }
   let(:sample_rate) { nil }
@@ -382,6 +384,39 @@ describe Datadog::Statsd do
         subject.flush(sync: true)
 
         expect(socket.recv[0]).to eq_with_telemetry 'foobar:-5|c'
+      end
+    end
+  end
+
+  describe 'historical metrics' do
+    let(:namespace) { nil }
+    let(:tags) { nil }
+
+    [false, true].each do |delayed|
+      context "with delay_serialization: #{delayed}" do
+        let(:delay_serialization) { delayed }
+
+        it 'sends a timestamped count with tags' do
+          subject.increment('events', tags: ['env:test'], timestamp: 1600000000)
+          subject.flush(sync: true)
+          expect(socket.recv[0]).to eq_with_telemetry 'events:1|c|#env:test|T1600000000'
+        end
+
+        it 'sends a timestamped gauge' do
+          subject.gauge('depth', 42, timestamp: 1600000001)
+          subject.flush(sync: true)
+          expect(socket.recv[0]).to eq_with_telemetry 'depth:42|g|T1600000001'
+        end
+      end
+    end
+
+    it 'rejects unsupported metric types before enqueueing' do
+      expect { subject.histogram('size', 3, timestamp: 1600000000) }.to raise_error(ArgumentError)
+    end
+
+    it 'rejects invalid timestamps' do
+      [0, -1, '1|#tag', 1.5].each do |timestamp|
+        expect { subject.count('events', 1, timestamp: timestamp) }.to raise_error(ArgumentError)
       end
     end
   end
