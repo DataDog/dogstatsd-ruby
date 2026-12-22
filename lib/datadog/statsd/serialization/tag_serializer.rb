@@ -45,7 +45,7 @@ module Datadog
           when Array
             Hash[
               tags.map do |string|
-                tokens = string.split(':')
+                tokens = string.split(':', 2)
                 tokens << nil if tokens.length == 1
                 tokens.length == 2 ? tokens : nil
               end.compact

@@ -10,6 +10,11 @@ describe Datadog::Statsd::Serialization::TagSerializer do
   end
 
   describe '#format' do
+    it 'preserves colons inside global and environment tag values' do
+      serializer = described_class.new(['endpoint:db:5432'], 'DD_TAGS' => 'image:worker:v2,region:us')
+      expect(serializer.format(nil)).to eq 'image:worker:v2,region:us,endpoint:db:5432'
+    end
+
     context '[testing parameter types]' do
       [nil, [], {}].each do |empty_value_gt|
         context "when there is no global tags (#{empty_value_gt.inspect})" do
