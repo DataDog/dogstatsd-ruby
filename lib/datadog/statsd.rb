@@ -185,6 +185,7 @@ module Datadog
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [Numeric] :by increment value, default 1
     # @option opts [String] :cardinality The tag cardinality to use
+    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     # @see #count
     def increment(stat, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
@@ -201,6 +202,7 @@ module Datadog
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [Numeric] :by decrement value, default 1
     # @option opts [String] :cardinality The tag cardinality to use
+    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     # @see #count
     def decrement(stat, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
@@ -217,6 +219,7 @@ module Datadog
     # @option opts [Boolean] :pre_sampled If true, the client assumes the caller has already sampled metrics at :sample_rate, and doesn't perform sampling.
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [String] :cardinality The tag cardinality to use
+    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     def count(stat, count, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
       send_stats(stat, count, COUNTER_TYPE, opts)
@@ -235,6 +238,7 @@ module Datadog
     # @option opts [Boolean] :pre_sampled If true, the client assumes the caller has already sampled metrics at :sample_rate, and doesn't perform sampling.
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [String] :cardinality The tag cardinality to use
+    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     # @example Report the current user count:
     #   $statsd.gauge('user.count', User.count)
     def gauge(stat, value, opts = EMPTY_OPTIONS)
@@ -460,6 +464,16 @@ module Datadog
     end
 
     def send_stats(stat, delta, type, opts = EMPTY_OPTIONS)
+      timestamp = opts[:timestamp]
+      unless timestamp.nil?
+        unless type == COUNTER_TYPE || type == GAUGE_TYPE
+          raise ArgumentError, 'timestamp is only supported for counts and gauges'
+        end
+        unless timestamp.is_a?(Integer) && timestamp > 0
+          raise ArgumentError, 'timestamp must be a positive Unix timestamp in seconds'
+        end
+      end
+
       telemetry.sent(metrics: 1) if telemetry
 
       sample_rate = opts[:sample_rate] || @sample_rate || 1
@@ -468,9 +482,11 @@ module Datadog
       if sample_rate == 1 || opts[:pre_sampled] || rand <= sample_rate
         full_stat =
           if @delay_serialization
-            [stat, delta, type, opts[:tags], sample_rate, cardinality]
+            message = [stat, delta, type, opts[:tags], sample_rate, cardinality]
+            message << timestamp if timestamp
+            message
           else
-            serializer.to_stat(stat, delta, type, tags: opts[:tags], sample_rate: sample_rate, cardinality: cardinality)
+            serializer.to_stat(stat, delta, type, tags: opts[:tags], sample_rate: sample_rate, cardinality: cardinality, timestamp: timestamp)
           end
 
         forwarder.send_message(full_stat)
