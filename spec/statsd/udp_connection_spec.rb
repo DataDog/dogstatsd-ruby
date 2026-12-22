@@ -71,6 +71,19 @@ describe Datadog::Statsd::UDPConnection do
       instance_double(Datadog::Statsd::Telemetry, sent: true, dropped_writer: true)
     end
 
+    context 'using a hostname' do
+      let(:host) { 'agent.example.test' }
+
+      it 'connects to the resolved address without looking up the hostname again' do
+        address = Addrinfo.udp('192.0.2.1', port)
+        expect(Addrinfo).to receive(:udp).with(host, port).once.and_return(address)
+        expect(UDPSocket).to receive(:new).with(address.afamily).and_return(udp_socket)
+        expect(udp_socket).to receive(:connect).with(address.ip_address, port)
+
+        subject.write('test')
+      end
+    end
+
     context 'using an IPv6 address' do
       let(:host) { '2001:db8::dead:beef' }
 
