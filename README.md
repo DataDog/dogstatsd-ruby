@@ -158,6 +158,15 @@ After the client is created, you can start sending custom metrics to Datadog. Se
 
 Some options are supported when submitting metrics, like [applying a Sample Rate to your metrics](https://docs.datadoghq.com/metrics/dogstatsd_metrics_submission/?tab=ruby#metric-submission-options) or [tagging your metrics with your custom tags](https://docs.datadoghq.com/metrics/dogstatsd_metrics_submission/?tab=ruby#metric-tagging). Find all the available functions to report metrics in the [DogStatsD-ruby rubydoc](https://www.rubydoc.info/github/DataDog/dogstatsd-ruby/master/Datadog/Statsd).
 
+For historical metrics, pass the final count or gauge value for a past second and its positive Unix timestamp.
+These methods bypass aggregation and require Agent 6.40.0+ or 7.40.0+. Increment and decrement are for live counts only.
+
+```ruby
+timestamp = Time.now.to_i - 60
+statsd.count_with_timestamp('jobs.completed', 5, timestamp, tags: ['queue:default'])
+statsd.gauge_with_timestamp('queue.depth', 42, timestamp)
+```
+
 ### Events
 
 After the client is created, you can start sending events to your Datadog Event Stream. See the dedicated [Event Submission: DogStatsD documentation](https://docs.datadoghq.com/events/guides/dogstatsd/?code-lang=ruby) to see how to submit an event to Datadog your Event Stream.

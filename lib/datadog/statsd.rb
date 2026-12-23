@@ -222,6 +222,17 @@ module Datadog
       send_stats(stat, count, COUNTER_TYPE, opts)
     end
 
+    # Sends a final count value for a past second, bypassing aggregation.
+    #
+    # @param [String] stat stat name
+    # @param [Integer] count final count value
+    # @param [Integer] timestamp positive Unix timestamp in seconds
+    # @param [Hash] opts same options as #count
+    # @see #count
+    def count_with_timestamp(stat, count, timestamp, opts = EMPTY_OPTIONS)
+      send_stats(stat, count, COUNTER_TYPE, opts, validate_timestamp(timestamp))
+    end
+
     # Sends an arbitrary gauge value for the given stat to the statsd server.
     #
     # This is useful for recording things like available disk space,
@@ -240,6 +251,17 @@ module Datadog
     def gauge(stat, value, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
       send_stats(stat, value, GAUGE_TYPE, opts)
+    end
+
+    # Sends a final gauge value for a past second, bypassing aggregation.
+    #
+    # @param [String] stat stat name
+    # @param [Numeric] value final gauge value
+    # @param [Integer] timestamp positive Unix timestamp in seconds
+    # @param [Hash] opts same options as #gauge
+    # @see #gauge
+    def gauge_with_timestamp(stat, value, timestamp, opts = EMPTY_OPTIONS)
+      send_stats(stat, value, GAUGE_TYPE, opts, validate_timestamp(timestamp))
     end
 
     # Sends a value to be tracked as a histogram to the statsd server.
@@ -459,7 +481,15 @@ module Datadog
       Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
 
-    def send_stats(stat, delta, type, opts = EMPTY_OPTIONS)
+    def validate_timestamp(timestamp)
+      unless timestamp.is_a?(Integer) && timestamp > 0
+        raise ArgumentError, 'timestamp must be a positive Unix timestamp in seconds'
+      end
+
+      timestamp
+    end
+
+    def send_stats(stat, delta, type, opts = EMPTY_OPTIONS, timestamp = nil)
       telemetry.sent(metrics: 1) if telemetry
 
       sample_rate = opts[:sample_rate] || @sample_rate || 1
@@ -468,9 +498,11 @@ module Datadog
       if sample_rate == 1 || opts[:pre_sampled] || rand <= sample_rate
         full_stat =
           if @delay_serialization
-            [stat, delta, type, opts[:tags], sample_rate, cardinality]
+            message = [stat, delta, type, opts[:tags], sample_rate, cardinality]
+            message << timestamp if timestamp
+            message
           else
-            serializer.to_stat(stat, delta, type, tags: opts[:tags], sample_rate: sample_rate, cardinality: cardinality)
+            serializer.to_stat(stat, delta, type, tags: opts[:tags], sample_rate: sample_rate, cardinality: cardinality, timestamp: timestamp)
           end
 
         forwarder.send_message(full_stat)

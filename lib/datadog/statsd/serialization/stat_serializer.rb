@@ -11,9 +11,10 @@ module Datadog
           @field_serializer = FieldSerializer.new(container_id, external_data)
         end
 
-        def format(metric_name, delta, type, tags: [], sample_rate: 1, cardinality: nil)
+        def format(metric_name, delta, type, tags: [], sample_rate: 1, cardinality: nil, timestamp: nil)
           metric_name = formatted_metric_name(metric_name)
           fields = field_serializer.format(cardinality)
+          fields = "|T#{timestamp}#{fields}" if timestamp
 
           if sample_rate != 1
             if tags_list = tag_serializer.format(tags)

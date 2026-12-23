@@ -9,12 +9,14 @@ describe Datadog::Statsd do
       sample_rate: sample_rate,
       tags: tags,
       logger: logger,
+      delay_serialization: delay_serialization,
       telemetry_flush_interval: -1,
       origin_detection: origin_detection,
       container_id: container_id,
     )
   end
 
+  let(:delay_serialization) { false }
   let(:container_id) { nil }
   let(:namespace) { 'sample_ns' }
   let(:sample_rate) { nil }
@@ -383,6 +385,48 @@ describe Datadog::Statsd do
 
         expect(socket.recv[0]).to eq_with_telemetry 'foobar:-5|c'
       end
+    end
+  end
+
+  describe 'historical metrics' do
+    let(:namespace) { nil }
+    let(:tags) { nil }
+
+    [false, true].each do |delayed|
+      context "with delay_serialization: #{delayed}" do
+        let(:delay_serialization) { delayed }
+
+        it 'sends a timestamped count with tags' do
+          subject.count_with_timestamp('events', 5, 1600000000, tags: ['env:test'])
+          subject.flush(sync: true)
+          expect(socket.recv[0]).to eq_with_telemetry 'events:5|c|#env:test|T1600000000'
+        end
+
+        it 'sends a timestamped gauge' do
+          subject.gauge_with_timestamp('depth', 42, 1600000001)
+          subject.flush(sync: true)
+          expect(socket.recv[0]).to eq_with_telemetry 'depth:42|g|T1600000001'
+        end
+      end
+    end
+
+    it 'rejects invalid timestamps before enqueueing' do
+      [nil, 0, -1, '1|#tag', 1.5].each do |timestamp|
+        expect { subject.count_with_timestamp('events', 1, timestamp) }.to raise_error(ArgumentError)
+        expect { subject.gauge_with_timestamp('depth', 42, timestamp) }.to raise_error(ArgumentError)
+      end
+    end
+
+    it 'keeps increment as an ordinary count' do
+      subject.increment('events', timestamp: 1600000000)
+      subject.flush(sync: true)
+      expect(socket.recv[0]).to eq_with_telemetry 'events:1|c'
+    end
+
+    it 'keeps decrement as an ordinary count' do
+      subject.decrement('events', timestamp: 1600000000)
+      subject.flush(sync: true)
+      expect(socket.recv[0]).to eq_with_telemetry 'events:-1|c'
     end
   end
 
