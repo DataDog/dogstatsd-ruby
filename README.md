@@ -158,11 +158,13 @@ After the client is created, you can start sending custom metrics to Datadog. Se
 
 Some options are supported when submitting metrics, like [applying a Sample Rate to your metrics](https://docs.datadoghq.com/metrics/dogstatsd_metrics_submission/?tab=ruby#metric-submission-options) or [tagging your metrics with your custom tags](https://docs.datadoghq.com/metrics/dogstatsd_metrics_submission/?tab=ruby#metric-tagging). Find all the available functions to report metrics in the [DogStatsD-ruby rubydoc](https://www.rubydoc.info/github/DataDog/dogstatsd-ruby/master/Datadog/Statsd).
 
-To submit a historical count or gauge, pass a positive Unix timestamp in seconds in the past.
-This requires Agent 6.40.0+ or 7.40.0+. The Agent skips aggregation for timestamped metrics.
+For historical metrics, pass the final count or gauge value for a past second and its positive Unix timestamp.
+These methods bypass aggregation and require Agent 6.40.0+ or 7.40.0+. Increment and decrement are for live counts only.
 
 ```ruby
-statsd.gauge('queue.depth', 42, timestamp: Time.now.to_i - 60)
+timestamp = Time.now.to_i - 60
+statsd.count_with_timestamp('jobs.completed', 5, timestamp, tags: ['queue:default'])
+statsd.gauge_with_timestamp('queue.depth', 42, timestamp)
 ```
 
 ### Events

@@ -185,7 +185,6 @@ module Datadog
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [Numeric] :by increment value, default 1
     # @option opts [String] :cardinality The tag cardinality to use
-    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     # @see #count
     def increment(stat, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
@@ -202,7 +201,6 @@ module Datadog
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [Numeric] :by decrement value, default 1
     # @option opts [String] :cardinality The tag cardinality to use
-    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     # @see #count
     def decrement(stat, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
@@ -219,10 +217,20 @@ module Datadog
     # @option opts [Boolean] :pre_sampled If true, the client assumes the caller has already sampled metrics at :sample_rate, and doesn't perform sampling.
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [String] :cardinality The tag cardinality to use
-    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     def count(stat, count, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
       send_stats(stat, count, COUNTER_TYPE, opts)
+    end
+
+    # Sends a final count value for a past second, bypassing aggregation.
+    #
+    # @param [String] stat stat name
+    # @param [Integer] count final count value
+    # @param [Integer] timestamp positive Unix timestamp in seconds
+    # @param [Hash] opts same options as #count
+    # @see #count
+    def count_with_timestamp(stat, count, timestamp, opts = EMPTY_OPTIONS)
+      send_stats(stat, count, COUNTER_TYPE, opts, validate_timestamp(timestamp))
     end
 
     # Sends an arbitrary gauge value for the given stat to the statsd server.
@@ -238,12 +246,22 @@ module Datadog
     # @option opts [Boolean] :pre_sampled If true, the client assumes the caller has already sampled metrics at :sample_rate, and doesn't perform sampling.
     # @option opts [Array<String>] :tags An array of tags
     # @option opts [String] :cardinality The tag cardinality to use
-    # @option opts [Integer] :timestamp Unix timestamp in seconds for a historical metric
     # @example Report the current user count:
     #   $statsd.gauge('user.count', User.count)
     def gauge(stat, value, opts = EMPTY_OPTIONS)
       opts = { sample_rate: opts } if opts.is_a?(Numeric)
       send_stats(stat, value, GAUGE_TYPE, opts)
+    end
+
+    # Sends a final gauge value for a past second, bypassing aggregation.
+    #
+    # @param [String] stat stat name
+    # @param [Numeric] value final gauge value
+    # @param [Integer] timestamp positive Unix timestamp in seconds
+    # @param [Hash] opts same options as #gauge
+    # @see #gauge
+    def gauge_with_timestamp(stat, value, timestamp, opts = EMPTY_OPTIONS)
+      send_stats(stat, value, GAUGE_TYPE, opts, validate_timestamp(timestamp))
     end
 
     # Sends a value to be tracked as a histogram to the statsd server.
@@ -463,17 +481,15 @@ module Datadog
       Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
 
-    def send_stats(stat, delta, type, opts = EMPTY_OPTIONS)
-      timestamp = opts[:timestamp]
-      unless timestamp.nil?
-        unless type == COUNTER_TYPE || type == GAUGE_TYPE
-          raise ArgumentError, 'timestamp is only supported for counts and gauges'
-        end
-        unless timestamp.is_a?(Integer) && timestamp > 0
-          raise ArgumentError, 'timestamp must be a positive Unix timestamp in seconds'
-        end
+    def validate_timestamp(timestamp)
+      unless timestamp.is_a?(Integer) && timestamp > 0
+        raise ArgumentError, 'timestamp must be a positive Unix timestamp in seconds'
       end
 
+      timestamp
+    end
+
+    def send_stats(stat, delta, type, opts = EMPTY_OPTIONS, timestamp = nil)
       telemetry.sent(metrics: 1) if telemetry
 
       sample_rate = opts[:sample_rate] || @sample_rate || 1

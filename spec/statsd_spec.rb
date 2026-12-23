@@ -397,27 +397,36 @@ describe Datadog::Statsd do
         let(:delay_serialization) { delayed }
 
         it 'sends a timestamped count with tags' do
-          subject.increment('events', tags: ['env:test'], timestamp: 1600000000)
+          subject.count_with_timestamp('events', 5, 1600000000, tags: ['env:test'])
           subject.flush(sync: true)
-          expect(socket.recv[0]).to eq_with_telemetry 'events:1|c|#env:test|T1600000000'
+          expect(socket.recv[0]).to eq_with_telemetry 'events:5|c|#env:test|T1600000000'
         end
 
         it 'sends a timestamped gauge' do
-          subject.gauge('depth', 42, timestamp: 1600000001)
+          subject.gauge_with_timestamp('depth', 42, 1600000001)
           subject.flush(sync: true)
           expect(socket.recv[0]).to eq_with_telemetry 'depth:42|g|T1600000001'
         end
       end
     end
 
-    it 'rejects unsupported metric types before enqueueing' do
-      expect { subject.histogram('size', 3, timestamp: 1600000000) }.to raise_error(ArgumentError)
+    it 'rejects invalid timestamps before enqueueing' do
+      [nil, 0, -1, '1|#tag', 1.5].each do |timestamp|
+        expect { subject.count_with_timestamp('events', 1, timestamp) }.to raise_error(ArgumentError)
+        expect { subject.gauge_with_timestamp('depth', 42, timestamp) }.to raise_error(ArgumentError)
+      end
     end
 
-    it 'rejects invalid timestamps' do
-      [0, -1, '1|#tag', 1.5].each do |timestamp|
-        expect { subject.count('events', 1, timestamp: timestamp) }.to raise_error(ArgumentError)
-      end
+    it 'keeps increment as an ordinary count' do
+      subject.increment('events', timestamp: 1600000000)
+      subject.flush(sync: true)
+      expect(socket.recv[0]).to eq_with_telemetry 'events:1|c'
+    end
+
+    it 'keeps decrement as an ordinary count' do
+      subject.decrement('events', timestamp: 1600000000)
+      subject.flush(sync: true)
+      expect(socket.recv[0]).to eq_with_telemetry 'events:-1|c'
     end
   end
 
