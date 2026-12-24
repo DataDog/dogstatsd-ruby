@@ -48,7 +48,7 @@ module Datadog
       end
 
       def rendez_vous
-        # could happen if #start hasn't be called
+        # could happen if #start hasn't been called
         return unless message_queue
         # no companion thread to answer, e.g. it could not be re-created
         return unless sender_thread && sender_thread.alive?
@@ -124,8 +124,8 @@ module Datadog
       end
 
       if CLOSEABLE_QUEUES
-        # when calling stop, make sure that no other threads is trying
-        # to close the sender nor trying to continue to `#add` more message
+        # when calling stop, make sure that no other thread is trying
+        # to close the sender nor trying to continue to `#add` more messages
         # into the sender.
         def stop(join_worker: true)
           @flush_timer.stop if @flush_timer
@@ -137,8 +137,8 @@ module Datadog
           sender_thread.join if sender_thread && join_worker
         end
       else
-        # when calling stop, make sure that no other threads is trying
-        # to close the sender nor trying to continue to `#add` more message
+        # when calling stop, make sure that no other thread is trying
+        # to close the sender nor trying to continue to `#add` more messages
         # into the sender.
         def stop(join_worker: true)
           @flush_timer.stop if @flush_timer

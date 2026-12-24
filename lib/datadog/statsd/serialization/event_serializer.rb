@@ -56,7 +56,7 @@ module Datadog
               if options[:truncate_if_too_long]
                 event.slice!(MAX_EVENT_SIZE..event.length)
               else
-                raise "Event #{title} payload is too big (more that 8KB), event discarded"
+                raise "Event #{title} payload is too big (more than 8KB), event discarded"
               end
             end
           end
