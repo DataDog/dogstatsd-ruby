@@ -54,7 +54,14 @@ module Datadog
 
             if event.bytesize > MAX_EVENT_SIZE
               if options[:truncate_if_too_long]
-                event.slice!(MAX_EVENT_SIZE..event.length)
+                # The header holds the text size and the Agent rejects an event
+                # that is shorter, so shorten the text and serialize again.
+                text_size = text.bytesize - (event.bytesize - MAX_EVENT_SIZE)
+                if text_size > 0
+                  return format(title, text.byteslice(0, text_size).scrub(''), options)
+                end
+
+                event.replace(event.byteslice(0, MAX_EVENT_SIZE).scrub(''))
               else
                 raise "Event #{title} payload is too big (more that 8KB), event discarded"
               end

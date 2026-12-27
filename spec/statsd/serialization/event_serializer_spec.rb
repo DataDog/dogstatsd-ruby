@@ -68,9 +68,43 @@ describe Datadog::Statsd::Serialization::EventSerializer do
       context 'when the truncate_if_too_long option is true' do
         let(:options) { { truncate_if_too_long: true } }
 
-        it 'truncates the overage' do
-          expect(subject.format('this is a title', 'this is a longer text' * 1000, options).bytesize)
-            .to eq Datadog::Statsd::MAX_EVENT_SIZE
+        # The Agent rejects an event when the header sizes are bigger than what follows.
+        def expect_valid_event(event, title:, suffix: '')
+          expect(event.bytesize).to be <= Datadog::Statsd::MAX_EVENT_SIZE
+          expect(event).to be_valid_encoding
+
+          title_size, text_size = event[/\A_e\{(\d+,\d+)\}:/, 1].split(',').map(&:to_i)
+          content = event.split(':', 2).last
+          expect(content.byteslice(0, title_size)).to eq title
+          expect(content.byteslice(title_size + 1 + text_size, content.bytesize)).to eq suffix
+        end
+
+        it 'shortens the text to fill the event' do
+          event = subject.format('this is a title', 'this is a longer text' * 1000, options)
+
+          expect_valid_event(event, title: 'this is a title')
+          expect(event.bytesize).to be > Datadog::Statsd::MAX_EVENT_SIZE - 10
+        end
+
+        it 'counts bytes and does not split a character' do
+          event = subject.format('title', 'é' * 5000, options)
+
+          expect_valid_event(event, title: 'title')
+        end
+
+        it 'keeps the options and the tags' do
+          allow(tag_serializer).to receive(:format).with(['a:b']).and_return('a:b')
+
+          event = subject.format('title', 'text' * 5000, options.merge(alert_type: 'error', tags: ['a:b']))
+
+          expect_valid_event(event, title: 'title', suffix: '|t:error|#a:b')
+        end
+
+        it 'cuts the event when the title alone is too long' do
+          event = subject.format('é' * 5000, 'text', options)
+
+          expect(event.bytesize).to be <= Datadog::Statsd::MAX_EVENT_SIZE
+          expect(event).to be_valid_encoding
         end
       end
     end
